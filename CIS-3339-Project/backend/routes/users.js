@@ -3,7 +3,7 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const mongoose = require('mongoose'); // Make sure mongoose is imported (for testing delete before submission if a "main/master user already exist")?
+
 const { users } = require('../models/models');
 
 const org = process.env.ORG_ID;
@@ -46,31 +46,6 @@ router.post('/login', async (req, res, next) => {
 
     const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '30d' });
     res.json({ token });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// Temporary route to create your first user [use for testing]
-// (delete before submission, if a "master" user and password exist in the main .env file)?
-router.post('/register', async (req, res, next) => {
-  try {
-    const { username, password, role } = req.body;
-    
-    // Hash the password
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
-
-    const newUser = new users({
-      _id: new mongoose.Types.ObjectId(), // Generates a valid MongoDB ObjectId maybe delete
-      username,
-      password: hashedPassword,
-      role: role || 'admin',
-      org: org
-    });
-
-    await newUser.save();
-    res.status(201).json({ message: 'User created successfully!' });
   } catch (err) {
     next(err);
   }
