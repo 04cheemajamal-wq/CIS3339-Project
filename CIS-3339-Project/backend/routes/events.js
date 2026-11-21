@@ -6,6 +6,7 @@ const org = process.env.ORG_ID;
 
 // Middleware for authorization. For API calls that require authorization, this middleware checks if the header of API calls have a valid security token. If no security token or invalid security token, then the API call is not made.
 const requireAuth = require('../auth/requireAuth');
+const HttpError = require('../utils/HttpError');
 
 // importing data model schemas
 const { events, clients } = require("../models/models");
@@ -30,7 +31,7 @@ router.get("/id/:id", requireAuth, (req, res, next) => {
     if (error) {
       return next(error);
     } else if (!data) {
-      res.status(400).send("Event not found");
+      return next(new HttpError(404, "Event not found"));
     } else {
       res.json(data);
     }
@@ -49,7 +50,7 @@ router.get("/search/", requireAuth, (req, res, next) => {
       dbQuery.date = req.query.eventDate;
       break;
     default:
-      return res.status(400).send("invalid searchBy");
+      return next(new HttpError(400, "invalid searchBy"));
   }
   events.find(dbQuery, (error, data) => {
     if (error) {
@@ -95,7 +96,7 @@ router.get("/attendees/:id", requireAuth, (req, res, next) => {
       return next(error);
     } else {
       if (!event)
-        res.status(400).send("Event not found")
+        return next(new HttpError(404, "Event not found"))
       else {
         const attendeeIds = event.attendees.map((attendee) =>
           attendee.toString()
@@ -146,6 +147,8 @@ router.put("/update/:id", requireAuth, (req, res, next) => {
     (error, data) => {
       if (error) {
         return next(error);
+      } else if (!data) {
+        return next(new HttpError(404, "Event not found"));
       } else {
         res.status(200).send("Event updated successfully");
       }
@@ -175,7 +178,8 @@ router.put("/register", requireAuth, (req, res, next) => {
             }
           );
         } else {
-          res.status(400).send("Client already added to event");
+          // B1: respond 200 with message if already registered
+          res.status(200).json({ message: "Already registered" });
         }
       }
     }
@@ -198,7 +202,8 @@ router.put("/deregister", requireAuth, (req, res, next) => {
             if (error) {
               return next(error);
             } else {
-              res.send("Client deregistered with event");
+              // B1: respond 200 with message if not registered or successful
+              res.status(200).json({ message: "Client deregistered with event" });
             }
           }
         );
@@ -213,7 +218,7 @@ router.delete("/:id", requireAuth, (req, res, next) => {
     if (error) {
       return next(error);
     } else if (!data) {
-      res.status(400).send("Event not found");
+      return next(new HttpError(404, "Event not found"));
     } else {
       // only delete event if no clients are signed up
       if (data.attendees.length === 0) {
@@ -223,14 +228,14 @@ router.delete("/:id", requireAuth, (req, res, next) => {
             if (error) {
               return next(error);
             } else if (!data) {
-              res.status(400).send("Event not found");
+              return next(new HttpError(404, "Event not found"));
             } else {
               res.status(200).send("Event deleted successfully");
             }
           }
         );
       } else {
-        res.status(400).send("Event has attendees and can't be deleted.");
+        return next(new HttpError(400, "Event has attendees and can't be deleted."));
       }
     }
   });

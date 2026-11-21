@@ -7,6 +7,7 @@ const { services, events } = require('../models/models');
 
 // Middleware for authorization. For API calls that require authorization, this middleware checks if the header of API calls have a valid security token. If no security token or invalid security token, then the API call is not made.
 const requireAuth = require('../auth/requireAuth');
+const HttpError = require('../utils/HttpError');
 
 // org id from environment
 const org = process.env.ORG_ID;
@@ -30,7 +31,7 @@ router.get('/id/:id', requireAuth, (req, res, next) => {
     if (error) {
       return next(error);
     } else if (!data) {
-      res.status(400).send('Service not found');
+      return next(new HttpError(404, 'Service not found'));
     } else {
       res.json(data);
     }
@@ -51,7 +52,7 @@ router.get('/search', requireAuth, (req, res, next) => {
       };
       break;
     default:
-      return res.status(400).send('invalid searchBy');
+      return next(new HttpError(400, 'invalid searchBy'));
   }
   services.find(dbQuery, (error, data) => {
     if (error) {
@@ -82,7 +83,7 @@ router.put('/update/:id', requireAuth, (req, res, next) => {
       return next(error);
     } else {
       if (!data)
-        res.status(400).send("Service not found.")
+        return next(new HttpError(404, "Service not found."))
       else
         res.status(201).send('Service updated successfully');
     }
@@ -95,17 +96,14 @@ router.delete('/:id', requireAuth, async (req, res, next) => {
   const serviceEvents = await events.find({ services: req.params.id, org: org })
 
   if (serviceEvents.length !== 0) {
-    res
-        .status(400)
-        .send('Service can not be deleted since it is being used by events.');
-    return;
+    return next(new HttpError(400, 'Service can not be deleted since it is being used by events.'));
   }
 
   services.findOne({ _id: req.params.id, org: org }, (error, data) => {
     if (error) {
       return next(error);
     } else if (!data) {
-      res.status(400).send('Service not found');
+      return next(new HttpError(404, 'Service not found'));
     } else {
       services.findOneAndDelete(
         { _id: req.params.id, org: org },
@@ -113,7 +111,7 @@ router.delete('/:id', requireAuth, async (req, res, next) => {
           if (error) {
             return next(error);
           } else if (!data) {
-            res.status(400).send('Service not found');
+            return next(new HttpError(404, 'Service not found'));
           } else {
             res.status(200).send('Service deleted successfully');
           }

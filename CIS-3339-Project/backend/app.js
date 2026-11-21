@@ -62,11 +62,23 @@ app.listen(PORT, () => {
 
 // error handler
 app.use(function (err, req, res, next) {
-  // logs error and error code to console
-  console.error(err.message, req);
-  if (!err.statusCode) {
-    err.statusCode = 500;
+  // Log error internally for debugging, but never leak stack traces to the response
+  console.error(err);
+
+  let statusCode = err.statusCode || 500;
+  let message = err.message || 'Internal Server Error';
+
+  // Handle Mongoose specific error types cleanly
+  if (err.name === 'ValidationError') {
+    statusCode = 400;
+    message = Object.values(err.errors).map((val) => val.message).join(', ');
+  } else if (err.name === 'CastError') {
+    statusCode = 400;
+    message = `Invalid ${err.path}: ${err.value}`;
+  } else if (err.code === 11000) {
+    statusCode = 400;
+    message = 'Duplicate field value entered';
   }
-  // B2: Must return the required JSON shape { "error": "Human readable message" }
-  res.status(err.statusCode).json({ error: err.message });
+
+  res.status(statusCode).json({ error: message });
 });
