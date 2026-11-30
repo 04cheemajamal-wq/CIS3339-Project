@@ -61,23 +61,8 @@
         <h3 class="italic">Click table row to view service details</h3>
       </div>
       <div class="flex flex-col col-span-2">
-        <table class="min-w-full shadow-md rounded">
-          <thead class="bg-gray-50 text-xl">
-            <tr>
-              <th class="p-4 text-left" style="width: 25%;">Service Name</th>
-              <th class="p-4 text-left" style="width: 75%;">Service Description</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-300">
-            <tr @click="$router.push({name: 'servicedetails', params: { id: service._id } })" 
-            v-for="service in services" :key="service._id" class="cursor-pointer"
-              :class="{ 'hoverRow': hoverId === service._id }" @mouseenter="hoverId = service._id"
-              @mouseleave="hoverId = null">
-              <td class="p-4 text-left">{{ service.name }}</td>
-              <td class="p-4 text-left text-sm">{{ service.description }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <!-- F3: the old hand-written table is replaced by the reusable DataTable -->
+        <DataTable :columns="columns" :rows="services" @row-click="goToService" />
       </div>
     </div>
   </main>
@@ -85,16 +70,32 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+// F3: useRouter lets the row click jump to the service details page
+import { useRouter } from 'vue-router'
 import { getServices, searchServices } from '../api/api'
 import { useToast } from 'vue-toastification'
+// F3: the reusable table component
+import DataTable from '../components/datatable.vue'
 
 const toast = useToast()
+const router = useRouter()
 
-const services = ref(null)
+// F3: starts as an empty list (not null) so the table shows "No results" until data loads
+const services = ref([])
 const searchBy = ref('')
 const name = ref('')
 const description = ref('')
-const hoverId = ref(null)
+
+// F3: one entry per table column. field = where the value lives on each service.
+const columns = [
+  { label: 'Service Name', field: 'name' },
+  { label: 'Service Description', field: 'description' }
+]
+
+// F3: runs when a row is clicked. Same jump to service details as the old table did.
+function goToService(service) {
+  router.push({ name: 'servicedetails', params: { id: service._id } })
+}
 
 
 async function loadData() {

@@ -83,7 +83,10 @@
 import { ref, computed, watch } from 'vue'
 
 // PROPS: the data the parent hands to this component.
-// columns: list of { label, field, render? } describing each column.
+// columns: list of { label, field, render?, sortValue? } describing each column.
+//   field can be nested, like 'address.city'.
+//   render (optional) builds the text shown in the cell.
+//   sortValue (optional) is what to sort by, if that differs from what is shown.
 // rows: the actual data to show.
 // pageSize: rows per page, defaults to 10.
 const props = defineProps({
@@ -118,22 +121,36 @@ function toggleSort(field) {
   page.value = 1
 }
 
+// NESTED FIELDS: read a value from a row. A path like 'address.city' goes
+// into row.address and then .city. If anything along the way is missing,
+// it returns undefined instead of crashing.
+function getField(row, path) {
+  return path.split('.').reduce((obj, key) => obj?.[key], row)
+}
+
 // CELL TEXT: if the column has a custom render function, use it.
-// Otherwise just show the value stored under that field name.
+// Otherwise show the value stored under that field name.
 function cellValue(row, col) {
-  return col.render ? col.render(row) : row[col.field]
+  return col.render ? col.render(row) : getField(row, col.field)
 }
 
 // SORTED ROWS: if nothing is sorted, use the rows as they came in.
 // Otherwise make a copy ([...props.rows]) and sort the copy, so we never
 // change the parent's original data. dir is 1 for ascending, -1 for descending.
+// It sorts by the column's sortValue if it has one, otherwise by what the cell shows.
+// Text is lowercased so 'apple' and 'Banana' sort alphabetically, not by capital letter.
 const sortedRows = computed(() => {
   if (!sortField.value) return props.rows
-  const field = sortField.value
+  const col = props.columns.find((c) => c.field === sortField.value)
+  if (!col) return props.rows
   const dir = sortDir.value === 'asc' ? 1 : -1
+  const valueOf = (row) => {
+    const v = (col.sortValue ? col.sortValue(row) : cellValue(row, col)) ?? ''
+    return typeof v === 'string' ? v.toLowerCase() : v
+  }
   return [...props.rows].sort((a, b) => {
-    const av = a[field] ?? ''
-    const bv = b[field] ?? ''
+    const av = valueOf(a)
+    const bv = valueOf(b)
     if (av < bv) return -1 * dir
     if (av > bv) return 1 * dir
     return 0
