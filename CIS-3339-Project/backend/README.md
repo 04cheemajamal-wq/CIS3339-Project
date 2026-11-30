@@ -9,43 +9,50 @@ Install all dependencies.
     npm install
 
 ### Before startup
-You need to setup a MongoDB database (can be local or remote).
 
-Make sure you have a collection named 'org' in your database that contains at least one organization with the orgid listed in your environment variable (see below).
+You need a MongoDB database (local or remote). We run MongoDB locally.
 
-An example document inside the org collection in the DB could look like:
-```
-{
-    "_id" : ObjectId("64e0380b3cc28d087655693b"),
-    "name" : "Community Center"
-}
-```
+Set up a `.env` file in the `backend` folder with the following variables: MONGO_URL, PORT, ORG_ID and JWT_SECRET
 
-The database also needs to contain users with hashed passwords and their role. We provide a sample script to create hashed passwords. Please read more about hased password with bcrypt https://heynode.com/blog/2020-04/salt-and-hash-passwords-bcrypt/. There should be at least one user with the viewer role and one with the editor role.
+    MONGO_URL= the Mongo URL connection string, e.g. mongodb://127.0.0.1:27017/dataplatform
+    PORT= e.g. 3000
+    ORG_ID= the organization's id (24-character MongoDB ObjectId), e.g. 64e0380b3cc28d087655693b
+    JWT_SECRET= any random string. It is used to sign and verify JWT tokens
 
-An example document inside the 'users' collection in the DB could look like:
-```
-{
-    "_id" : ObjectId("64e03e5e3cc28d0886756963"),
-    "username" : "marry",
-    "role" : "editor",
-    "password" : "$2b$10$Vt4jS2ORVImiuyhvAbS1DO8tnEUB0buUUadpFVoho6TfJXzKbRi8a",
-    "org" : ObjectId("64e0380b3cc28d087655693b")
-}
-```
+On Windows, use `127.0.0.1` instead of `localhost` in MONGO_URL.
 
-Setup a .env file with the following variables: MONGO_URL, PORT, ORG_ID and JWT_SECRET
+### Initialize the database
 
-    MONGO_URL= that is the Mongo URL connection string
-    PORT= e.g.3000
-    ORG_ID = that is the orgid
-    JWT_SECRET=this can be a randomly generated string. It is used to verify JWT tokens
+Run:
 
-### Compiles and hot-reloads for development
+    npm run db:init
 
-To start up the backend for devlopment run:
+This wipes the database and fills it with the starter data the app needs (script: `scripts/dbInit.js`):
+
+- one organization whose `_id` matches `ORG_ID`
+- the demo logins:
+
+| Role | Username | Password |
+| --- | --- | --- |
+| Viewer | `user` | `user` |
+| Editor | `admin` | `admin` |
+
+- 15 sample clients, services, and events, with 3 events that have registered clients
+- a second organization with a few records, for testing organization isolation
+- the indexes the app relies on (unique username per org, lookups by org)
+
+Passwords are hashed with bcrypt by the script, so no manual setup or hash script is needed.
+Running it again resets everything to the same starting data.
+
+### Start the backend
 
     npm start
+
+`npm start` uses nodemon. If you get `'nodemon' is not recognized`, run this instead:
+
+    node app.js
+
+You should see `Server listening on port 3000` and `Database connection Success!`.
 
 ## Postman Documentation
 
