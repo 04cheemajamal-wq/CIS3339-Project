@@ -10,9 +10,44 @@ const apiClient = axios.create({
   },
 });
 
+// Handle unauthorized responses
+apiClient.interceptors.response.use(
+  (response) => {
+    // Return successful responses normally
+    return response;
+  },
+  async (error) => {
+    // Check if the server returned a 401 Unauthorized response
+    if (error.response?.status === 401) {
+      // Clear the saved token and Axios Authorization header
+      logoutUser();
+
+      // Reset the user's Pinia state
+      const { useLoggedInUserStore } = await import("../store/loggedInUser");
+      const store = useLoggedInUserStore();
+
+      store.$patch({
+        name: "",
+        role: "",
+        isLoggedIn: false
+      });
+
+      // Redirect to the login page
+      const router = (await import("../router")).default;
+
+      if (router.currentRoute.value.path !== "/login") {
+        router.push("/login");
+      }
+    }
+
+    // Pass the error along so the calling function can still handle it
+    return Promise.reject(error);
+  }
+);
+
 // Login related API calls
 // If user logs in successfully, this login sets a header to "apiClient" called "Authorization" with the value of "Bearer <token>" This security token is used to validate API calls
-function setAuthHeader(token) {
+export function setAuthHeader(token) {
   apiClient.defaults.headers.common["Authorization"] = `Bearer ${token}`;
 }
 

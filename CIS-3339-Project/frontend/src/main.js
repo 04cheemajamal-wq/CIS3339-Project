@@ -7,6 +7,7 @@ import Toast from "vue-toastification";
 import "vue-toastification/dist/index.css";
 //state management library
 import { createPinia } from 'pinia'
+import { useLoggedInUserStore } from "./store/loggedInUser";
 
 const app = createApp(App);
 
@@ -17,8 +18,14 @@ pinia.use(({ store }) => {
   store.$router = markRaw(router)
 });
 
-//add pinia object to our instance
-app.use(pinia)
+// Add Pinia to our Vue application
+app.use(pinia);
+
+// Restore the user's login session before the router starts
+const loggedInUserStore = useLoggedInUserStore();
+loggedInUserStore.restoreSession();
+
+// Add the router
 app.use(router);
 
 const options = {
