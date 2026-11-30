@@ -59,25 +59,8 @@
         <h3 class="italic">Click table row to view event details</h3>
       </div>
       <div class="flex flex-col col-span-2">
-        <table class="min-w-full shadow-md rounded">
-          <thead class="bg-gray-50 text-xl">
-            <tr>
-              <th class="p-4 text-left">Event Name</th>
-              <th class="p-4 text-left">Event Date</th>
-              <th class="p-4 text-left">Event Address</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-300">
-            <tr @click="$router.push({name: 'eventdetails', params: { id: event._id } })"
-              v-for="event in events" :key="event._id" class="cursor-pointer"
-              :class="{ 'hoverRow': hoverId === event._id }" @mouseenter="hoverId = event._id"
-              @mouseleave="hoverId = null">
-              <td class="p-2 text-left">{{ event.name }}</td>
-              <td class="p-2 text-left">{{ formatDate(event.date) }}</td>
-              <td class="p-2 text-left">{{ event.address.line1 }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <!-- F3: the old hand-written table is replaced by the reusable DataTable -->
+        <DataTable :columns="columns" :rows="events" @row-click="goToEvent" />
       </div>
     </div>
   </main>
@@ -85,22 +68,46 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+// F3: useRouter lets the row click jump to the event details page
+import { useRouter } from 'vue-router'
 import { getEvents, searchEvents } from '../api/api'
 import { useToast } from 'vue-toastification'
+// F3: the reusable table component
+import DataTable from '../components/datatable.vue'
 
 // Initialize notifications for the component.
 const toast = useToast()
+const router = useRouter()
 
 // Composition API: ref() replaces the Options API data()
 // properties and provides reactive state.
-const events = ref(null)
+// F3: events starts as an empty list (not null) so the table shows "No results" until data loads
+const events = ref([])
 const searchBy = ref(null)
 const name = ref(null)
 const eventDate = ref(null)
-const hoverId = ref(null)
 
 // Track the loading state while fetching events.
 const isLoading = ref(false)
+
+// F3: one entry per table column.
+// field = where the value lives on each event. Nested fields use a dot.
+// The date column shows MM/DD/YYYY text, but sorts by the real date so years sort correctly.
+const columns = [
+  { label: 'Event Name', field: 'name' },
+  {
+    label: 'Event Date',
+    field: 'date',
+    render: (e) => formatDate(e.date),
+    sortValue: (e) => new Date(e.date).getTime()
+  },
+  { label: 'Event Address', field: 'address.line1' }
+]
+
+// F3: runs when a row is clicked. Same jump to event details as the old table did.
+function goToEvent(event) {
+  router.push({ name: 'eventdetails', params: { id: event._id } })
+}
 
 // Loads the organization's events when the page opens
 // or when the user clears the search.

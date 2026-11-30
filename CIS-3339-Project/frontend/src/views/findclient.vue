@@ -68,28 +68,8 @@
       </div>
       <!--Table showing list of Clients-->
       <div class="flex flex-col col-span-2">
-        <table class="min-w-full shadow-md rounded">
-          <thead class="bg-gray-50 text-xl">
-            <tr>
-              <th class="p-4 text-left">Name</th>
-              <th class="p-4 text-left">Phone number</th>
-              <th class="p-4 text-left">City</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-300">
-            <tr @click="$router.push({ name: 'clientdetails', params: { id: client._id } })" v-for="client in clients"
-              :key="client._id" class="cursor-pointer" :class="{ 'hoverRow': hoverId === client._id }"
-              @mouseenter="hoverId = client._id" @mouseleave="hoverId = null">
-              <td class="p-2 text-left">
-                {{ client.firstName + ' ' + client.lastName }}
-              </td>
-              <td class="p-2 text-left">
-                {{ client.phoneNumber.primary }}
-              </td>
-              <td class="p-2 text-left">{{ client.address.city }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <!-- F3: the old hand-written table is replaced by the reusable DataTable -->
+        <DataTable :columns="columns" :rows="clients" @row-click="goToClient" />
       </div>
     </div>
   </main>
@@ -97,17 +77,41 @@
 
 <script setup>
 import {ref, onMounted} from 'vue'
+// F3: useRouter lets the row click jump to the client details page
+import {useRouter} from 'vue-router'
 import {getClients, searchClients} from '../api/api'
 import {useToast} from 'vue-toastification'
+// F3: the reusable table component
+import DataTable from '../components/datatable.vue'
 
 const toast = useToast()
+const router = useRouter()
 
-const clients = ref(null)
+// F3: starts as an empty list (not null) so the table shows "No results" until data loads
+const clients = ref([])
 const searchBy = ref('')
 const firstName = ref('')
 const lastName = ref('')
 const phoneNumber = ref('')
-const hoverId = ref(null)
+
+// F3: one entry per table column.
+// field = where the value lives on each client. Nested fields use a dot.
+// Name shows first + last, but sorts by last name first.
+const columns = [
+  {
+    label: 'Name',
+    field: 'lastName',
+    render: (c) => `${c.firstName} ${c.lastName}`,
+    sortValue: (c) => `${c.lastName} ${c.firstName}`
+  },
+  { label: 'Phone number', field: 'phoneNumber.primary' },
+  { label: 'City', field: 'address.city' }
+]
+
+// F3: runs when a row is clicked. Same jump to client details as the old table did.
+function goToClient(client) {
+  router.push({ name: 'clientdetails', params: { id: client._id } })
+}
 
 async function loadData() {
   searchBy.value = ''
