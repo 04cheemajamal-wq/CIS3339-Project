@@ -1,7 +1,7 @@
 // This pinia store contains state with respect to whether a user is logged in 
 import { defineStore } from 'pinia'
 import { useToast } from 'vue-toastification'
-import { loginUser, logoutUser } from '../api/api' // import API calls
+import { loginUser, logoutUser, setAuthHeader } from '../api/api' // import API calls
 import jwt_decode from 'jwt-decode'; // import JSON Web Token decoder to decode the token into the user's information
 
 //Notifications
@@ -18,6 +18,40 @@ export const useLoggedInUserStore = defineStore({
     }
   },
   actions: {
+    restoreSession() {
+  const token = localStorage.getItem("authToken");
+
+  // If no token exists, the user is not logged in
+  if (!token) {
+    return;
+  }
+
+  try {
+    // Decode the saved JWT to get the user's information
+    const decodedToken = jwt_decode(token);
+
+    // Check whether the token has an expiration time
+    // and whether it has expired
+    if (!decodedToken.exp || decodedToken.exp * 1000 <= Date.now()) {
+      logoutUser();
+      return;
+    }
+
+    // Restore the Axios Authorization header
+    setAuthHeader(token);
+
+    // Restore the user's login state
+    this.$patch({
+      isLoggedIn: true,
+      role: decodedToken.role,
+      name: decodedToken.name
+    });
+
+  } catch (error) {
+    // If the token cannot be decoded, clear it
+    logoutUser();
+  }
+},
     async login(username, password) {
       try {
         const token = await loginUser(username, password);
