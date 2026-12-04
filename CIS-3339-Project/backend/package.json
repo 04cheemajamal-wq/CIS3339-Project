@@ -5,8 +5,9 @@
   "main": "app.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "nodemon app.js",
-    "db:init": "node scripts/dbInit.js"
+    "start": "node app.js",
+    "db:init": "node scripts/dbInit.js",
+    "db:reset": "node scripts/dbInit.js --reset"
   },
   "dependencies": {
     "bcrypt": "^5.1.0",

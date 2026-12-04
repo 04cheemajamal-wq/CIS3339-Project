@@ -6,6 +6,9 @@ node_modules/
 .env
 .env.*
 !.env.example
+# D1: these two are committed on purpose so grading is reproducible
+!CIS-3339-Project/backend/.env
+!CIS-3339-Project/frontend/.env
 
 # Ignore production build output
 dist/
