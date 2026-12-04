@@ -4,7 +4,7 @@ const router = express.Router();
 
 const org = process.env.ORG_ID;
 
-// Authentication, authorization, organisation access, and error handling utilities
+// Authentication, authorization, organization access, and error-handling utilities
 const requireAuth = require('../auth/requireAuth');
 const requireRole = require('../auth/requireRole');
 const withOrg = require('../utils/withOrg');
@@ -166,23 +166,30 @@ router.put("/register", requireAuth, requireRole('editor'), async (req, res, nex
     );
 
     if (!event) {
-      return next(new HttpError(404, "Event not found"));
+      return res.status(404).json({ message: "Event not found" });
     }
 
-    const isAlreadyRegistered = event.attendees.some(
-      (attendee) => attendee.toString() === req.query.client
+    const client = await clients.findOne({
+      _id: req.query.client,
+      orgs: req.user.orgId
+    });
+
+    if (!client) {
+      return res.status(404).json({ message: "Client not found" });
+    }
+
+    if (event.attendees.some(id => id.toString() === req.query.client)) {
+      return res.status(200).json({ message: "Already registered" });
+    }
+
+    const updatedEvent = await events.findOneAndUpdate(
+      withOrg(req, { _id: req.query.event }),
+      { $addToSet: { attendees: req.query.client } },
+      { new: true }
     );
 
-    if (!isAlreadyRegistered) {
-      await events.findByIdAndUpdate(
-        req.query.event,
-        { $push: { attendees: req.query.client } }
-      );
-      res.status(200).send("Client added to event");
-    } else {
-      // B1: respond 200 with message if already registered
-      res.status(200).json({ message: "Already registered" });
-    }
+    return res.status(200).json(updatedEvent);
+
   } catch (error) {
     next(error);
   }
@@ -196,21 +203,30 @@ router.put("/deregister", requireAuth, requireRole('editor'), async (req, res, n
     );
 
     if (!event) {
-      return next(new HttpError(404, "Event not found"));
+      return res.status(404).json({ message: "Event not found" });
     }
 
-    await events.findByIdAndUpdate(
-      req.query.event,
-      { $pull: { attendees: req.query.client } }
+    const client = await clients.findOne({
+      _id: req.query.client,
+      orgs: req.user.orgId
+    });
+
+    if (!client) {
+      return res.status(404).json({ message: "Client not found" });
+    }
+
+    if (!event.attendees.some(id => id.toString() === req.query.client)) {
+      return res.status(200).json({ message: "Not registered" });
+    }
+
+    const updatedEvent = await events.findOneAndUpdate(
+      withOrg(req, { _id: req.query.event }),
+      { $pull: { attendees: req.query.client } },
+      { new: true }
     );
 
-    await clients.findByIdAndUpdate(
-      req.query.client,
-      { $pull: { events: req.query.event } }
-    );
+    return res.status(200).json(updatedEvent);
 
-    // B1: respond 200 with message if successful
-    res.status(200).json({ message: "Client deregistered with event" });
   } catch (error) {
     next(error);
   }
