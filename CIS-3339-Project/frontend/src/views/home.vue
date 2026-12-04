@@ -1,4 +1,5 @@
 <!-- This is the home view - which shows a dashboard -->
+
 <template>
   <main>
     <div>
@@ -6,117 +7,133 @@
         Dashboard
       </h1>
       <br />
+
+      <!-- Events Attendance section -->
       <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-10">
         <div class="ml-10"></div>
         <div class="flex flex-col col-span-2">
           <h1 class="font-bold text-4xl text-red-700 tracking-widest text-center mt-10">
-              Events Attendance
+            Events Attendance
           </h1>
-      
-          <div v-if="!recentEvents.length" class="flex justify-center mt-10">No events found.</div>
-          <table v-if="recentEvents.length" class="min-w-full shadow-md rounded">
-            <thead class="bg-gray-50 text-xl">
-              <tr class="p-4 text-left">
-                <th class="p-4 text-left">Event Name</th>
-                <th class="p-4 text-left">Event Date</th>
-                <th class="p-4 text-left">Number of Attendees</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-300"> 
-              <tr
-                @click="editEvent(event._id)"
-                v-for="event in recentEvents"
-                :key="event._id"
-              >
-                <td class="p-2 text-left">{{ event.name }}</td>
-                <td class="p-2 text-left">{{ formatDate(event.date) }}</td>
-                <td class="p-2 text-left">{{ event.attendees.length }}</td>
-              </tr>
-            </tbody>
-          </table>
-          
-          <div v-if="recentEvents.length">
+
+          <!-- F2: Loading state -->
+          <p v-if="loading" class="text-center text-gray-500 py-10">
+            Loading event attendance...
+          </p>
+
+          <!-- F2: Error state and retry button -->
+          <div v-else-if="error" class="text-center py-10">
+            <p class="text-red-700 mb-4">
+              {{ error }}
+            </p>
+
+            <button
+              class="bg-red-700 text-white rounded px-4 py-2"
+              @click="getAttendanceData()"
+            >
+              Retry
+            </button>
+          </div>
+
+          <!-- F2: Empty state -->
+          <div
+            v-else-if="!recentEvents.length"
+            class="flex justify-center mt-10"
+          >
+            No events found.
+          </div>
+
+          <!-- Successful response -->
+          <div v-else>
+            <table class="min-w-full shadow-md rounded">
+              <thead class="bg-gray-50 text-xl">
+                <tr class="p-4 text-left">
+                  <th class="p-4 text-left">Event Name</th>
+                  <th class="p-4 text-left">Event Date</th>
+                  <th class="p-4 text-left">Number of Attendees</th>
+                </tr>
+              </thead>
+
+              <tbody class="divide-y divide-gray-300">
+                <tr
+                  v-for="event in recentEvents"
+                  :key="event._id"
+                  @click="editEvent(event._id)"
+                >
+                  <td class="p-2 text-left">{{ event.name }}</td>
+                  <td class="p-2 text-left">{{ formatDate(event.date) }}</td>
+                  <td class="p-2 text-left">{{ event.attendees.length }}</td>
+                </tr>
+              </tbody>
+            </table>
+
             <AttendanceChart
-              v-if="!loading && !error"
               :label="labels"
               :chart-data="chartData"
-            ></AttendanceChart>
-
-            <!-- Start of loading animation -->
-            <div class="mt-40" v-if="loading">
-              <p
-                class="text-6xl font-bold text-center text-gray-500 animate-pulse"
-              >
-                Loading...
-              </p>
-            </div>
-            <!-- End of loading animation -->
-
-            <!-- Start of error alert -->
-            <div class="mt-12 bg-red-50" v-if="error">
-              <h3 class="px-4 py-1 text-4xl font-bold text-white bg-red-800">
-                {{ error.title }}
-              </h3>
-              <p class="p-4 text-lg font-bold text-red-900">
-                {{ error.message }}
-              </p>
-            </div>
-            <!-- End of error alert -->
+            />
           </div>
         </div>
       </div>
+
+      <!-- Clients by ZIP Code section -->
       <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-10">
         <div class="ml-10"></div>
         <div class="flex flex-col col-span-2">
           <h1 class="font-bold text-4xl text-red-700 tracking-widest text-center mt-10">
-              Clients by Zip Code
+            Clients by Zip Code
           </h1>
-          
-          <div v-if="!zips.length" class="flex justify-center mt-10">No clients found.</div>
-          <table v-if="zips.length" class="min-w-full shadow-md rounded">
-            <thead class="bg-gray-50 text-xl">
-              <tr class="p-4 text-left">
-                <th class="p-4 text-left">Zip Number</th>
-                <th class="p-4 text-left">Client Count</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-300">
-              <tr
-                v-for="zip in zips"
-                :key="zip._id"
-              >
-                <td class="p-2 text-left">{{ zip._id }}</td>
-                <td class="p-2 text-left">{{ zip.count }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div v-if="zips.length" class="flex justify-center mt-10">
-            <ZipChart
-              v-if="!zipLoading && !zipError"
-              :label="zipLabels"
-              :chart-data="zipChartData"
-            ></ZipChart>
 
-            <!-- Start of loading animation -->
-            <div class="mt-40" v-if="zipLoading">
-              <p
-                class="text-6xl font-bold text-center text-gray-500 animate-pulse"
-              >
-                Loading...
-              </p>
-            </div>
-            <!-- End of loading animation -->
+          <!-- F2: Loading state -->
+          <p v-if="zipLoading" class="text-center text-gray-500 py-10">
+            Loading client ZIP codes...
+          </p>
 
-            <!-- Start of error alert -->
-            <div class="mt-12 bg-red-50" v-if="zipError">
-              <h3 class="px-4 py-1 text-4xl font-bold text-white bg-red-800">
-                {{ zipError.title }}
-              </h3>
-              <p class="p-4 text-lg font-bold text-red-900">
-                {{ zipError.message }}
-              </p>
+          <!-- F2: Error state and retry button -->
+          <div v-else-if="zipError" class="text-center py-10">
+            <p class="text-red-700 mb-4">
+              {{ zipError }}
+            </p>
+
+            <button
+              class="bg-red-700 text-white rounded px-4 py-2"
+              @click="getZipData()"
+            >
+              Retry
+            </button>
+          </div>
+
+          <!-- F2: Empty state -->
+          <div
+            v-else-if="!zips.length"
+            class="flex justify-center mt-10"
+          >
+            No clients found.
+          </div>
+
+          <!-- Successful response -->
+          <div v-else>
+            <table class="min-w-full shadow-md rounded">
+              <thead class="bg-gray-50 text-xl">
+                <tr class="p-4 text-left">
+                  <th class="p-4 text-left">Zip Number</th>
+                  <th class="p-4 text-left">Client Count</th>
+                </tr>
+              </thead>
+
+              <tbody class="divide-y divide-gray-300">
+                <tr v-for="zip in zips" :key="zip._id">
+                  <td class="p-2 text-left">{{ zip._id }}</td>
+                  <td class="p-2 text-left">{{ zip.count }}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="flex justify-center mt-10">
+              <ZipChart
+                :label="zipLabels"
+                :chart-data="zipChartData"
+              />
             </div>
-            <!-- End of error alert -->
           </div>
         </div>
       </div>
@@ -125,28 +142,58 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import AttendanceChart from '../components/barChart.vue'
 import ZipChart from '../components/donutZipChart.vue'
 import { getAttendance, getClientsByZipCode } from '../api/api'
+import { useApi } from '../composables/useApi'
 
-// Composition API: ref() replaces data() for reactive
-// dashboard records, chart values, and UI states.
-const recentEvents = ref([])
-const zips = ref([])
+const router = useRouter()
 
-const labels = ref([])
-const chartData = ref([])
-const zipLabels = ref([])
-const zipChartData = ref([])
+// F2: Independent API state for event attendance
+const {
+  data: attendance,
+  loading,
+  error,
+  execute: getAttendanceData
+} = useApi(getAttendance)
 
-const loading = ref(false)
-const error = ref(null)
-const zipLoading = ref(false)
-const zipError = ref(null)
+// F2: Independent API state for client ZIP codes
+const {
+  data: zipData,
+  loading: zipLoading,
+  error: zipError,
+  execute: getZipData
+} = useApi(getClientsByZipCode)
 
-// Formats event dates using UTC to preserve the original
-// dashboard's MM/DD/YYYY date display.
+// Composition API: Computed dashboard records
+const recentEvents = computed(() => attendance.value || [])
+const zips = computed(() => zipData.value || [])
+
+// Composition API: Automatically calculate chart values
+// whenever the API response changes.
+const labels = computed(() =>
+  recentEvents.value.map(
+    (item) => `${item.name} (${formatDate(item.date)})`
+  )
+)
+
+const chartData = computed(() =>
+  recentEvents.value.map(
+    (item) => item.attendees.length
+  )
+)
+
+const zipLabels = computed(() =>
+  zips.value.map((item) => item._id)
+)
+
+const zipChartData = computed(() =>
+  zips.value.map((item) => item.count)
+)
+
+// Preserve existing UTC date formatting
 function formatDate(date) {
   const isoDate = new Date(date)
   const year = isoDate.getUTCFullYear()
@@ -156,80 +203,16 @@ function formatDate(date) {
   return `${month}/${day}/${year}`
 }
 
-// Replaces the Options API getAttendanceData() method.
-// Retrieves event attendance and prepares bar chart data.
-async function getAttendanceData() {
-  error.value = null
-  loading.value = true
-
-  try {
-    const attendance = await getAttendance()
-
-    recentEvents.value = attendance
-    labels.value = attendance.map(
-      (item) => `${item.name} (${formatDate(item.date)})`
-    )
-    chartData.value = attendance.map(
-      (item) => item.attendees.length
-    )
-  } catch (err) {
-    if (err.response) {
-      error.value = {
-        title: 'Server Response',
-        message: err.message
-      }
-    } else if (err.request) {
-      error.value = {
-        title: 'Unable to Reach Server',
-        message: err.message
-      }
-    } else {
-      error.value = {
-        title: 'Application Error',
-        message: err.message
-      }
-    }
-  } finally {
-    loading.value = false
-  }
+// Navigate to the selected event's details
+function editEvent(id) {
+  router.push({
+    name: 'eventdetails',
+    params: { id }
+  })
 }
 
-// Replaces the Options API getZipData() method.
-// Retrieves client counts and prepares doughnut chart data.
-async function getZipData() {
-  zipError.value = null
-  zipLoading.value = true
-
-  try {
-    const zipdata = await getClientsByZipCode()
-
-    zips.value = zipdata
-    zipLabels.value = zipdata.map((item) => item._id)
-    zipChartData.value = zipdata.map((item) => item.count)
-  } catch (err) {
-    if (err.response) {
-      zipError.value = {
-        title: 'Server Response',
-        message: err.message
-      }
-    } else if (err.request) {
-      zipError.value = {
-        title: 'Unable to Reach Server',
-        message: err.message
-      }
-    } else {
-      zipError.value = {
-        title: 'Application Error',
-        message: err.message
-      }
-    }
-  } finally {
-    zipLoading.value = false
-  }
-}
-
-// Composition API: onMounted() replaces mounted().
-// Both dashboard data requests start when the page loads.
+// Composition API: onMounted() replaces mounted()
+// Both dashboard requests begin when the page loads.
 onMounted(() => {
   getAttendanceData()
   getZipData()

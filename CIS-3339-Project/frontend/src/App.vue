@@ -118,7 +118,7 @@ onMounted(async () => {
     // Fix the original catch block, which referenced
     // an undefined error variable.
     console.error('Error loading organization name:', error)
-    toast.error('Unable to load organization name')
+    toast.error(error.message)
   }
 })
 </script>

@@ -68,35 +68,66 @@
       </div>
       <!--Table showing list of Clients-->
       <div class="flex flex-col col-span-2">
-        <!-- F3: the old hand-written table is replaced by the reusable DataTable -->
-        <DataTable :columns="columns" :rows="clients" @row-click="goToClient" />
+
+        <!-- F2: Loading state -->
+        <p v-if="loading" class="text-center text-gray-500 py-10">
+          Loading clients...
+        </p>
+
+        <!-- F2: Error state and retry button -->
+        <div v-else-if="error" class="text-center py-10">
+          <p class="text-red-700 mb-4">
+            {{ error }}
+          </p>
+
+          <button class="bg-red-700 text-white rounded px-4 py-2" @click="retry">
+            Retry
+          </button>
+        </div>
+
+        <!-- F2: Empty state -->
+        <p v-else-if="!clients || clients.length === 0" class="text-center text-gray-500 py-10">
+          No clients found.
+        </p>
+
+        <!-- F3: Reusable DataTable -->
+        <DataTable v-else :columns="columns" :rows="clients" @row-click="goToClient" />
+
       </div>
     </div>
   </main>
 </template>
 
 <script setup>
-import {ref, onMounted} from 'vue'
-// F3: useRouter lets the row click jump to the client details page
-import {useRouter} from 'vue-router'
-import {getClients, searchClients} from '../api/api'
-import {useToast} from 'vue-toastification'
-// F3: the reusable table component
+import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { getClients, searchClients } from '../api/api'
+import { useApi } from '../composables/useApi'
+
+// F3: Reusable DataTable component
 import DataTable from '../components/datatable.vue'
 
-const toast = useToast()
 const router = useRouter()
 
-// F3: starts as an empty list (not null) so the table shows "No results" until data loads
-const clients = ref([])
 const searchBy = ref('')
 const firstName = ref('')
 const lastName = ref('')
 const phoneNumber = ref('')
 
-// F3: one entry per table column.
-// field = where the value lives on each client. Nested fields use a dot.
-// Name shows first + last, but sorts by last name first.
+// F2: Store the most recent search for retrying requests
+let lastQuery = null
+
+// F2: Centralized asynchronous API state
+const {
+  data: clients,
+  loading,
+  error,
+  execute
+} = useApi((query) => {
+  return query ? searchClients(query) : getClients()
+})
+
+// F3: DataTable column definitions
 const columns = [
   {
     label: 'Name',
@@ -108,55 +139,57 @@ const columns = [
   { label: 'City', field: 'address.city' }
 ]
 
-// F3: runs when a row is clicked. Same jump to client details as the old table did.
+// F3: Navigate to the selected client's details
 function goToClient(client) {
-  router.push({ name: 'clientdetails', params: { id: client._id } })
+  router.push({
+    name: 'clientdetails',
+    params: { id: client._id }
+  })
 }
 
+// F2: Load all clients and reset search fields
 async function loadData() {
+  if (loading.value) return
+
   searchBy.value = ''
   firstName.value = ''
   lastName.value = ''
   phoneNumber.value = ''
 
-  try {
-    const response = await getClients()
-    clients.value = response
-  } catch (error) {
-    toast.error(error)
-  }
+  lastQuery = null
+  await execute(lastQuery)
 }
+
+// F2: Search using the shared API composable
 async function handleSubmitForm() {
+  if (loading.value) return
+
   if (searchBy.value === 'Client Name') {
     if (firstName.value || lastName.value) {
-      try {
-        const query = {
-          searchBy: 'name',
-          firstName: firstName.value,
-          lastName: lastName.value,
-        }
-
-        const response = await searchClients(query)
-        clients.value = response
-      } catch (error) {
-        toast.error(error)
+      lastQuery = {
+        searchBy: 'name',
+        firstName: firstName.value,
+        lastName: lastName.value
       }
+
+      await execute(lastQuery)
     }
   } else if (searchBy.value === 'Client Number') {
     if (phoneNumber.value) {
-      try {
-        const query = {
-          searchBy: 'number',
-          phoneNumber: phoneNumber.value,
-        }
-
-        const response = await searchClients(query)
-        clients.value = response
-      } catch (error) {
-        toast.error(error)
+      lastQuery = {
+        searchBy: 'number',
+        phoneNumber: phoneNumber.value
       }
+
+      await execute(lastQuery)
     }
   }
+}
+
+// F2: Retry the most recent API request
+async function retry() {
+  if (loading.value) return
+  await execute(lastQuery)
 }
 
 onMounted(() => {

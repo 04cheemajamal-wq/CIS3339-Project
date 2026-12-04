@@ -259,7 +259,7 @@ async function submitForm() {
 
     toast.success(response)
   } catch (error) {
-    toast.error(error?.response?.data?.message || error?.message || 'Error creating client')
+    toast.error(error.message)
   }
 }
 </script>

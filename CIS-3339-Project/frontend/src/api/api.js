@@ -10,16 +10,26 @@ const apiClient = axios.create({
   },
 });
 
-// Handle unauthorized responses
+
+ // Centralized API error handling (F2)
 apiClient.interceptors.response.use(
   (response) => {
-    // Return successful responses normally
     return response;
   },
   async (error) => {
-    // Check if the server returned a 401 Unauthorized response
-    if (error.response?.status === 401) {
-      // Clear the saved token and Axios Authorization header
+    const status = error.response?.status;
+    const body = error.response?.data;
+    let message;
+
+    // Handle network and HTTP errors
+    if (!error.response) {
+      message = "Unable to connect to the server. Please try again later.";
+    } else if (status === 400) {
+      message = "Invalid request. Please check your input.";
+    } else if (status === 401) {
+      message = "Authentication failed. Please log in.";
+
+      // Clear authentication token and header
       logoutUser();
 
       // Reset the user's Pinia state
@@ -38,12 +48,33 @@ apiClient.interceptors.response.use(
       if (router.currentRoute.value.path !== "/login") {
         router.push("/login");
       }
+    } else if (status === 403) {
+      message = "You do not have permission to perform this action.";
+    } else if (status === 404) {
+      message = "The requested resource was not found.";
+    } else if (status >= 500) {
+      message = "A server error occurred. Please try again later.";
+    } else {
+      message = "An unexpected error occurred.";
     }
 
-    // Pass the error along so the calling function can still handle it
-    return Promise.reject(error);
+    // Preserve useful client-side error messages from the backend
+    if (status >= 400 && status < 500) {
+      const serverMessage = body?.error || body?.message;
+
+      if (typeof serverMessage === "string" && serverMessage.trim()) {
+        message = getErrorMessageFromResponseBody(serverMessage);
+      }
+    }
+
+    // Return a consistent Error object to the calling component
+    const normalizedError = new Error(message);
+    normalizedError.status = status;
+
+    return Promise.reject(normalizedError);
   }
 );
+
 
 // Login related API calls
 // If user logs in successfully, this login sets a header to "apiClient" called "Authorization" with the value of "Bearer <token>" This security token is used to validate API calls
@@ -71,49 +102,23 @@ function getErrorMessageFromResponseBody(string) {
 }
 
 
-/**
- * Log in a user and save their authentication token.
- * Handles both API validation errors and network failures.
- */
+
+// Log in a user and save their authentication token.
+// API errors are handled by the Axios interceptor.
 export async function loginUser(username, password) {
-  try {
-    const response = await apiClient.post("/users/login", {
-      username,
-      password,
-    });
+  const response = await apiClient.post("/users/login", {
+    username,
+    password,
+  });
 
-    const token = response.data.token;
+  const token = response.data.token;
 
-    localStorage.setItem("authToken", token);
-    setAuthHeader(token);
+  localStorage.setItem("authToken", token);
+  setAuthHeader(token);
 
-    return token;
-
-  } catch (error) {
-    // Axios does not always provide a response object.
-    // For example, the server may be offline or unreachable.
-    const status = error.response?.status;
-
-    if (status === 400) {
-      // Preserve the original API validation error handling.
-      const errorString = getErrorMessageFromResponseBody(
-        error.response.data.message
-      );
-
-      throw new Error(errorString);
-
-    } else if (!error.response) {
-      // Handle network errors without accessing undefined properties.
-      throw new Error(
-        "Unable to connect to the server. Please try again later."
-      );
-
-    } else {
-      // Preserve unexpected API errors for the calling code.
-      throw error;
-    }
-  }
+  return token;
 }
+
 
 
 // API call to log the user out
@@ -274,7 +279,7 @@ export const deleteEvent = async (id) => {
     const response = await apiClient.delete(`/events/${id}`);
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -295,7 +300,7 @@ export const getClients = async () => {
     const response = await apiClient.get("clients");
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -305,7 +310,7 @@ export const getClientById = async (id) => {
     const response = await apiClient.get(`/clients/id/${id}`);
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -326,7 +331,7 @@ export const searchClients = async (query) => {
     });
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -336,7 +341,7 @@ export const createClient = async (newClient) => {
     const response = await apiClient.post("/clients", newClient);
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -349,7 +354,7 @@ export const updateClient = async (id, updatedClient) => {
     );
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -359,7 +364,7 @@ export const deleteClientbyId = async (id) => {
     const response = await apiClient.delete(`/clients/${id}`);
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -369,7 +374,7 @@ export const getClientsByZipCode = async () => {
     const response = await apiClient.get("/clients/byzip");
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -380,7 +385,7 @@ export const getServices = async () => {
     const response = await apiClient.get("/services/");
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -390,7 +395,7 @@ export const getServiceById = async (id) => {
     const response = await apiClient.get(`/services/id/${id}`);
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -409,7 +414,7 @@ export const searchServices = async (query) => {
     });
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -419,7 +424,7 @@ export const createService = async (newService) => {
     const response = await apiClient.post("/services", newService);
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -432,7 +437,7 @@ export const updateService = async (id, updatedService) => {
     );
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };
 
@@ -442,6 +447,6 @@ export const deleteService = async (id) => {
     const response = await apiClient.delete(`/services/${id}`);
     return response.data;
   } catch (error) {
-    throw error.response.data;
+    throw error;
   }
 };

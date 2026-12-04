@@ -331,7 +331,7 @@ onMounted(async () => {
     clientEvents.value = clientEventsResponse
     eventsFiltered.value = nonClientEventsResponse
   } catch (error) {
-    toast.error('Error loading client details')
+    toast.error(error.message)
     console.error(error)
   }
 })

@@ -60,9 +60,32 @@
         <h2 class="text-2xl font-bold">List of Services</h2>
         <h3 class="italic">Click table row to view service details</h3>
       </div>
+
       <div class="flex flex-col col-span-2">
-        <!-- F3: the old hand-written table is replaced by the reusable DataTable -->
-        <DataTable :columns="columns" :rows="services" @row-click="goToService" />
+
+        <!-- F2: Loading state -->
+        <p v-if="loading" class="text-center text-gray-500 py-10">
+          Loading services...
+        </p>
+
+        <!-- F2: Error state and retry button -->
+        <div v-else-if="error" class="text-center py-10">
+          <p class="text-red-700 mb-4">
+            {{ error }}
+          </p>
+
+          <button class="bg-red-700 text-white rounded px-4 py-2" @click="retry">
+            Retry
+          </button>
+        </div>
+
+        <!-- F2: Empty state -->
+        <p v-else-if="!services || services.length === 0" class="text-center text-gray-500 py-10">
+          No services found.
+        </p>
+
+        <!-- F3: Reusable DataTable -->
+        <DataTable v-else :columns="columns" :rows="services" @row-click="goToService" />
       </div>
     </div>
   </main>
@@ -70,81 +93,89 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-// F3: useRouter lets the row click jump to the service details page
 import { useRouter } from 'vue-router'
 import { getServices, searchServices } from '../api/api'
-import { useToast } from 'vue-toastification'
-// F3: the reusable table component
+import { useApi } from '../composables/useApi'
+
+// F3: Reusable DataTable component
 import DataTable from '../components/datatable.vue'
 
-const toast = useToast()
 const router = useRouter()
 
-// F3: starts as an empty list (not null) so the table shows "No results" until data loads
-const services = ref([])
+// Composition API: Reactive search fields
 const searchBy = ref('')
 const name = ref('')
 const description = ref('')
 
-// F3: one entry per table column. field = where the value lives on each service.
+// F2: Store the most recent search for retrying requests
+let lastQuery = null
+
+// F2: Centralized asynchronous API state
+const {
+  data: services,
+  loading,
+  error,
+  execute
+} = useApi((query) => {
+  return query ? searchServices(query) : getServices()
+})
+
+// F3: DataTable column definitions
 const columns = [
   { label: 'Service Name', field: 'name' },
   { label: 'Service Description', field: 'description' }
 ]
 
-// F3: runs when a row is clicked. Same jump to service details as the old table did.
+// F3: Navigate to the selected service's details
 function goToService(service) {
-  router.push({ name: 'servicedetails', params: { id: service._id } })
+  router.push({
+    name: 'servicedetails',
+    params: { id: service._id }
+  })
 }
 
-
+// F2: Load all services and reset search fields
 async function loadData() {
-  // Reset the search fields.
+  if (loading.value) return
+
   searchBy.value = ''
   name.value = ''
   description.value = ''
 
-  try {
-    const response = await getServices()
-    services.value = response
-  } catch (error) {
-    toast.error(error)
-  }
+  lastQuery = null
+  await execute(lastQuery)
 }
 
-
+// F2: Search using the shared API composable
 async function handleSubmitForm() {
+  if (loading.value) return
+
   if (searchBy.value === 'Service Name') {
     if (name.value) {
-      try {
-        const query = {
-          searchBy: 'name',
-          name: name.value
-        }
-
-        const response = await searchServices(query)
-        services.value = response
-      } catch (error) {
-        toast.error(error)
+      lastQuery = {
+        searchBy: 'name',
+        name: name.value
       }
+
+      await execute(lastQuery)
     }
   } else if (searchBy.value === 'Service Description') {
     if (description.value) {
-      try {
-        const query = {
-          searchBy: 'description',
-          description: description.value
-        }
-
-        const response = await searchServices(query)
-        services.value = response
-      } catch (error) {
-        toast.error(error)
+      lastQuery = {
+        searchBy: 'description',
+        description: description.value
       }
+
+      await execute(lastQuery)
     }
   }
 }
 
+// F2: Retry the most recent API request
+async function retry() {
+  if (loading.value) return
+  await execute(lastQuery)
+}
 
 onMounted(() => {
   loadData()

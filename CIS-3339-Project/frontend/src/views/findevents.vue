@@ -58,9 +58,33 @@
         <h2 class="text-2xl font-bold">List of Events</h2>
         <h3 class="italic">Click table row to view event details</h3>
       </div>
+
       <div class="flex flex-col col-span-2">
-        <!-- F3: the old hand-written table is replaced by the reusable DataTable -->
-        <DataTable :columns="columns" :rows="events" @row-click="goToEvent" />
+
+        <!-- F2: Loading state -->
+        <p v-if="loading" class="text-center text-gray-500 py-10">
+          Loading events...
+        </p>
+
+        <!-- F2: Error state and retry button -->
+        <div v-else-if="error" class="text-center py-10">
+          <p class="text-red-700 mb-4">
+            {{ error }}
+          </p>
+
+          <button class="bg-red-700 text-white rounded px-4 py-2" @click="retry">
+            Retry
+          </button>
+        </div>
+
+        <!-- F2: Empty state -->
+        <p v-else-if="!events || events.length === 0" class="text-center text-gray-500 py-10">
+          No events found.
+        </p>
+
+        <!-- F3: Reusable DataTable -->
+        <DataTable v-else :columns="columns" :rows="events" @row-click="goToEvent" />
+
       </div>
     </div>
   </main>
@@ -68,31 +92,34 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-// F3: useRouter lets the row click jump to the event details page
 import { useRouter } from 'vue-router'
 import { getEvents, searchEvents } from '../api/api'
-import { useToast } from 'vue-toastification'
-// F3: the reusable table component
+import { useApi } from '../composables/useApi'
+
+// F3: Reusable DataTable component
 import DataTable from '../components/datatable.vue'
 
-// Initialize notifications for the component.
-const toast = useToast()
 const router = useRouter()
 
-// Composition API: ref() replaces the Options API data()
-// properties and provides reactive state.
-// F3: events starts as an empty list (not null) so the table shows "No results" until data loads
-const events = ref([])
+// Composition API: Reactive search fields
 const searchBy = ref(null)
 const name = ref(null)
 const eventDate = ref(null)
 
-// Track the loading state while fetching events.
-const isLoading = ref(false)
+// F2: Store the most recent search for retrying requests
+let lastQuery = null
 
-// F3: one entry per table column.
-// field = where the value lives on each event. Nested fields use a dot.
-// The date column shows MM/DD/YYYY text, but sorts by the real date so years sort correctly.
+// F2: Centralized asynchronous API state
+const {
+  data: events,
+  loading,
+  error,
+  execute
+} = useApi((query) => {
+  return query ? searchEvents(query) : getEvents()
+})
+
+// F3: DataTable column definitions
 const columns = [
   { label: 'Event Name', field: 'name' },
   {
@@ -104,70 +131,61 @@ const columns = [
   { label: 'Event Address', field: 'address.line1' }
 ]
 
-// F3: runs when a row is clicked. Same jump to event details as the old table did.
+// F3: Navigate to the selected event's details
 function goToEvent(event) {
-  router.push({ name: 'eventdetails', params: { id: event._id } })
+  router.push({
+    name: 'eventdetails',
+    params: { id: event._id }
+  })
 }
 
-// Loads the organization's events when the page opens
-// or when the user clears the search.
+// F2: Load all events and reset search fields
 async function loadData() {
+  if (loading.value) return
+
   searchBy.value = null
   name.value = null
   eventDate.value = null
 
-  isLoading.value = true
-
-  try {
-    const response = await getEvents()
-    events.value = response
-  } catch (error) {
-    toast.error('Error loading events')
-    console.error(error)
-  } finally {
-    isLoading.value = false
-  }
+  lastQuery = null
+  await execute(lastQuery)
 }
 
-// Handles searching for events by name or date.
-// Refs use .value when accessed inside JavaScript.
+// F2: Search using the shared API composable
 async function handleSubmitForm() {
+  if (loading.value) return
+
   if (searchBy.value === 'Event Name') {
     if (name.value) {
-      try {
-        const query = {
-          searchBy: 'name',
-          name: name.value
-        }
-
-        const response = await searchEvents(query)
-        events.value = response
-      } catch (error) {
-        toast.error('Error searching events')
-        console.error(error)
+      lastQuery = {
+        searchBy: 'name',
+        name: name.value
       }
+
+      await execute(lastQuery)
     }
   } else if (searchBy.value === 'Event Date') {
     if (eventDate.value) {
-      try {
-        const date = new Date(eventDate.value)
-        const formattedDate = date.toISOString().substring(0, 10)
+      const date = new Date(eventDate.value)
+      const formattedDate = date.toISOString().substring(0, 10)
 
-        const query = {
-          searchBy: 'date',
-          eventDate: formattedDate
-        }
-
-        const response = await searchEvents(query)
-        events.value = response
-      } catch (error) {
-        toast.error('Error searching events')
-        console.error(error)
+      lastQuery = {
+        searchBy: 'date',
+        eventDate: formattedDate
       }
+
+      await execute(lastQuery)
     }
   }
 }
 
+// F2: Retry the most recent API request
+async function retry() {
+  if (loading.value) return
+  await execute(lastQuery)
+}
+
+// Preserve existing event date formatting
 function formatDate(date) {
   const isoDate = new Date(date)
   const year = isoDate.getUTCFullYear()

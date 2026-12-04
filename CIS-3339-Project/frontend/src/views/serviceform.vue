@@ -126,7 +126,7 @@ async function handleSubmitForm() {
     // useRouter() replaces this.$router from the Options API.
     router.push('/findservice')
   } catch (error) {
-    toast.error('Error creating new service')
+    toast.error(error.message)
     console.error(error)
   }
 }
