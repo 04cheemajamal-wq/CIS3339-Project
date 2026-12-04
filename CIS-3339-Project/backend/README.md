@@ -12,14 +12,23 @@ Install all dependencies.
 
 You need a MongoDB database (local or remote). We run MongoDB locally.
 
-Set up a `.env` file in the `backend` folder with the following variables: MONGO_URL, PORT, ORG_ID and JWT_SECRET
+For grading, `backend/.env` is committed (and `backend/.env.example` shows the same settings with placeholder values) with a complete working configuration, so you usually don't need to make one.
+It contains:
 
-    MONGO_URL= the Mongo URL connection string, e.g. mongodb://127.0.0.1:27017/dataplatform
-    PORT= e.g. 3000
-    ORG_ID= the organization's id (24-character MongoDB ObjectId), e.g. 64e0380b3cc28d087655693b
-    JWT_SECRET= any random string. It is used to sign and verify JWT tokens
+    MONGO_URL=             the Mongo URL connection string
+    PORT=                  e.g. 3000
+    ORG_ID=                the organization's id (24-character MongoDB ObjectId)
+    JWT_SECRET=            used to sign and verify JWT tokens
+    CORS_ORIGIN=           the frontend's URL, e.g. http://localhost:5173
+    SEED_VIEWER_USERNAME=  viewer login created by db:init (default user)
+    SEED_VIEWER_PASSWORD=  (default user)
+    SEED_EDITOR_USERNAME=  editor login created by db:init (default admin)
+    SEED_EDITOR_PASSWORD=  (default admin)
 
 On Windows, use `127.0.0.1` instead of `localhost` in MONGO_URL.
+
+Note: real credentials normally never go in a repo. They are committed here only so grading is reproducible.
+They are course-project-only values and should be changed or disabled after grading.
 
 ### Initialize the database
 
@@ -27,7 +36,8 @@ Run:
 
     npm run db:init
 
-This wipes the database and fills it with the starter data the app needs (script: `scripts/dbInit.js`):
+This adds the starter data the app needs (script: `scripts/dbInit.js`). It **never deletes anything**:
+it only creates what is missing, so running it again does not make duplicates.
 
 - one organization whose `_id` matches `ORG_ID`
 - the demo logins:
@@ -41,16 +51,22 @@ This wipes the database and fills it with the starter data the app needs (script
 - a second organization with a few records, for testing organization isolation
 - the indexes the app relies on (unique username per org, lookups by org)
 
-Passwords are hashed with bcrypt by the script, so no manual setup or hash script is needed.
-Running it again resets everything to the same starting data.
+Passwords are hashed with bcrypt before they are saved. The two demo logins are always reset to the
+passwords in `.env`, so they work after every run.
+
+Before it connects, the script checks `.env`. If something is missing or wrong it lists the problem and
+exits with an error code.
+
+### Reset the database (deletes data)
+
+    npm run db:reset
+
+This **deletes every organization, user, client, service, and event**, then runs db:init on the empty database.
+Only use it when you want a completely fresh start.
 
 ### Start the backend
 
     npm start
-
-`npm start` uses nodemon. If you get `'nodemon' is not recognized`, run this instead:
-
-    node app.js
 
 You should see `Server listening on port 3000` and `Database connection Success!`.
 

@@ -47,7 +47,11 @@ Start the backend first (in `backend`: `node app.js`), then in `frontend`:
 
     npm run serve
 
-Open the link it prints (usually http://localhost:4173). This is the production build, not the dev server.
+Open http://localhost:5173. This is the production build, not the dev server.
+
+`npm run serve` uses port 5173 on purpose: the backend only accepts requests from `CORS_ORIGIN`
+(http://localhost:5173), so the production build must run on that same address.
+Stop `npm run dev` first, because both use port 5173.
 
 ### Refreshing nested pages
 
