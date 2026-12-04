@@ -4,8 +4,10 @@ const router = express.Router();
 
 const org = process.env.ORG_ID;
 
-// Middleware for authorization. For API calls that require authorization, this middleware checks if the header of API calls have a valid security token. If no security token or invalid security token, then the API call is not made.
+// Authentication, authorization, organisation access, and error handling utilities
 const requireAuth = require('../auth/requireAuth');
+const requireRole = require('../auth/requireRole');
+const withOrg = require('../utils/withOrg');
 const HttpError = require('../utils/HttpError');
 
 // importing data model schemas
@@ -127,7 +129,7 @@ router.get("/service/:id", requireAuth, async (req, res, next) => {
 });
 
 // API endpoint to POST new event
-router.post("/", requireAuth, (req, res, next) => {
+router.post("/", requireAuth, requireRole('editor'), (req, res, next) => {
   const newEvent = req.body;
   newEvent.org = org;
   events.create(newEvent, (error, data) => {
@@ -140,7 +142,7 @@ router.post("/", requireAuth, (req, res, next) => {
 });
 
 // API endpoint to PUT -> update event
-router.put("/update/:id", requireAuth, (req, res, next) => {
+router.put("/update/:id", requireAuth, requireRole('editor'), (req, res, next) => {
   events.findOneAndUpdate(
     { _id: req.params.id, org: org },
     req.body,
@@ -157,63 +159,65 @@ router.put("/update/:id", requireAuth, (req, res, next) => {
 });
 
 // API endpoint to PUT -> add attendee to event
-router.put("/register", requireAuth, (req, res, next) => {
-  events.find(
-    { _id: req.query.event, attendees: req.query.client, org: org },
-    (error, data) => {
-      if (error) {
-        return next(error);
-      } else {
-        // only add attendee if not yet signed up
-        if (!data.length) {
-          events.findByIdAndUpdate(
-            req.query.event,
-            { $push: { attendees: req.query.client } },
-            (error, data) => {
-              if (error) {
-                return next(error);
-              } else {
-                res.status(200).send("Client added to event");
-              }
-            }
-          );
-        } else {
-          // B1: respond 200 with message if already registered
-          res.status(200).json({ message: "Already registered" });
-        }
-      }
+router.put("/register", requireAuth, requireRole('editor'), async (req, res, next) => {
+  try {
+    const event = await events.findOne(
+      withOrg(req, { _id: req.query.event })
+    );
+
+    if (!event) {
+      return next(new HttpError(404, "Event not found"));
     }
-  );
+
+    const isAlreadyRegistered = event.attendees.some(
+      (attendee) => attendee.toString() === req.query.client
+    );
+
+    if (!isAlreadyRegistered) {
+      await events.findByIdAndUpdate(
+        req.query.event,
+        { $push: { attendees: req.query.client } }
+      );
+      res.status(200).send("Client added to event");
+    } else {
+      // B1: respond 200 with message if already registered
+      res.status(200).json({ message: "Already registered" });
+    }
+  } catch (error) {
+    next(error);
+  }
 });
 
 // API endpoint to PUT -> remove attendee from event
-router.put("/deregister", requireAuth, (req, res, next) => {
-  events.findByIdAndUpdate(
-    req.query.event,
-    { $pull: { attendees: req.query.client } },
-    (error, data) => {
-      if (error) {
-        return next(error);
-      } else {
-        clients.findByIdAndUpdate(
-          req.query.client,
-          { $pull: { events: req.query.event } },
-          (error, data) => {
-            if (error) {
-              return next(error);
-            } else {
-              // B1: respond 200 with message if not registered or successful
-              res.status(200).json({ message: "Client deregistered with event" });
-            }
-          }
-        );
-      }
+router.put("/deregister", requireAuth, requireRole('editor'), async (req, res, next) => {
+  try {
+    const event = await events.findOne(
+      withOrg(req, { _id: req.query.event })
+    );
+
+    if (!event) {
+      return next(new HttpError(404, "Event not found"));
     }
-  );
+
+    await events.findByIdAndUpdate(
+      req.query.event,
+      { $pull: { attendees: req.query.client } }
+    );
+
+    await clients.findByIdAndUpdate(
+      req.query.client,
+      { $pull: { events: req.query.event } }
+    );
+
+    // B1: respond 200 with message if successful
+    res.status(200).json({ message: "Client deregistered with event" });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // API endpoint to hard DELETE event by ID
-router.delete("/:id", requireAuth, (req, res, next) => {
+router.delete("/:id", requireAuth, requireRole('editor'), (req, res, next) => {
   events.findOne({ _id: req.params.id, org: org }, (error, data) => {
     if (error) {
       return next(error);
