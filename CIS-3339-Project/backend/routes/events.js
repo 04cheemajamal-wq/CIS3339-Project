@@ -39,7 +39,6 @@ router.get("/id/:id", requireAuth, (req, res, next) => {
 });
 
 // API endpoint to GET events based on search query
-// Ex: '...?name=Food&searchBy=name'
 router.get("/search/", requireAuth, (req, res, next) => {
   const dbQuery = withOrg(req);
   switch (req.query.searchBy) {
@@ -100,7 +99,7 @@ router.get("/attendees/:id", requireAuth, (req, res, next) => {
         const attendeeIds = event.attendees.map((attendee) =>
           attendee.toString()
         );
-        clients.find({ _id: { $in: attendeeIds }, orgs: req.user.orgId }, (error, clientList) => {
+        clients.find(withOrg(req, { _id: { $in: attendeeIds } }, 'orgs'), (error, clientList) => {
           if (error) {
             return next(error);
           } else {
@@ -130,17 +129,17 @@ router.post("/", requireAuth, requireRole('editor'), async (req, res, next) => {
   try {
     const { name, services: serviceIds, date, address, description, attendees: attendeeIds } = req.body;
 
-    // Verify services belong to user's org
+    // Verify services belong to user's org using withOrg
     if (serviceIds && serviceIds.length > 0) {
-      const validServices = await services.find({ _id: { $in: serviceIds }, org: req.user.orgId });
+      const validServices = await services.find(withOrg(req, { _id: { $in: serviceIds } }));
       if (validServices.length !== serviceIds.length) {
         return next(new HttpError(400, "One or more services do not belong to your organization"));
       }
     }
 
-    // Verify attendees belong to user's org
+    // Verify attendees belong to user's org using withOrg
     if (attendeeIds && attendeeIds.length > 0) {
-      const validClients = await clients.find({ _id: { $in: attendeeIds }, orgs: req.user.orgId });
+      const validClients = await clients.find(withOrg(req, { _id: { $in: attendeeIds } }, 'orgs'));
       if (validClients.length !== attendeeIds.length) {
         return next(new HttpError(400, "One or more attendees do not belong to your organization"));
       }
@@ -168,25 +167,44 @@ router.post("/", requireAuth, requireRole('editor'), async (req, res, next) => {
   }
 });
 
-// API endpoint to PUT -> update event
-router.put("/update/:id", requireAuth, requireRole('editor'), (req, res, next) => {
-  const updateData = { ...req.body };
-  delete updateData.org;
+// API endpoint to PUT -> update event (Explicit allow-listing)
+router.put("/update/:id", requireAuth, requireRole('editor'), async (req, res, next) => {
+  try {
+    const { name, services: serviceIds, date, address, description, attendees: attendeeIds } = req.body;
 
-  events.findOneAndUpdate(
-    withOrg(req, { _id: req.params.id }),
-    updateData,
-    { new: true },
-    (error, data) => {
-      if (error) {
-        return next(error);
-      } else if (!data) {
-        return next(new HttpError(404, "Event not found"));
-      } else {
-        res.status(200).send("Event updated successfully");
+    if (serviceIds && serviceIds.length > 0) {
+      const validServices = await services.find(withOrg(req, { _id: { $in: serviceIds } }));
+      if (validServices.length !== serviceIds.length) {
+        return next(new HttpError(400, "One or more services do not belong to your organization"));
       }
     }
-  );
+
+    if (attendeeIds && attendeeIds.length > 0) {
+      const validClients = await clients.find(withOrg(req, { _id: { $in: attendeeIds } }, 'orgs'));
+      if (validClients.length !== attendeeIds.length) {
+        return next(new HttpError(400, "One or more attendees do not belong to your organization"));
+      }
+    }
+
+    const updateData = { name, services: serviceIds, date, address, description, attendees: attendeeIds };
+
+    events.findOneAndUpdate(
+      withOrg(req, { _id: req.params.id }),
+      updateData,
+      { new: true },
+      (error, data) => {
+        if (error) {
+          return next(error);
+        } else if (!data) {
+          return next(new HttpError(404, "Event not found"));
+        } else {
+          res.status(200).send("Event updated successfully");
+        }
+      }
+    );
+  } catch (error) {
+    next(error);
+  }
 });
 
 // API endpoint to PUT -> add attendee to event
@@ -200,10 +218,9 @@ router.put("/register", requireAuth, requireRole('editor'), async (req, res, nex
       return res.status(404).json({ message: "Event not found" });
     }
 
-    const client = await clients.findOne({
-      _id: req.query.client,
-      orgs: req.user.orgId
-    });
+    const client = await clients.findOne(
+      withOrg(req, { _id: req.query.client }, 'orgs')
+    );
 
     if (!client) {
       return res.status(404).json({ message: "Client not found" });
@@ -237,10 +254,9 @@ router.put("/deregister", requireAuth, requireRole('editor'), async (req, res, n
       return res.status(404).json({ message: "Event not found" });
     }
 
-    const client = await clients.findOne({
-      _id: req.query.client,
-      orgs: req.user.orgId
-    });
+    const client = await clients.findOne(
+      withOrg(req, { _id: req.query.client }, 'orgs')
+    );
 
     if (!client) {
       return res.status(404).json({ message: "Client not found" });
@@ -271,7 +287,6 @@ router.delete("/:id", requireAuth, requireRole('editor'), (req, res, next) => {
     } else if (!data) {
       return next(new HttpError(404, "Event not found"));
     } else {
-      // only delete event if no clients are signed up
       if (data.attendees.length === 0) {
         events.findOneAndDelete(
           withOrg(req, { _id: req.params.id }),
