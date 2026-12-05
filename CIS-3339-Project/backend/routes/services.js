@@ -65,9 +65,12 @@ router.get('/search', requireAuth, (req, res, next) => {
 
 // API endpoint to POST new service
 router.post('/', requireAuth, requireRole('editor'), (req, res, next) => {
-  const newService = { ...req.body };
-  delete newService.org;
-  newService.org = req.user.orgId;
+  const newService = {
+    org: req.user.orgId,
+    name: req.body.name,
+    description: req.body.description,
+    status: req.body.status
+  };
 
   services.create(newService, (error, data) => {
     if (error) {
@@ -78,10 +81,10 @@ router.post('/', requireAuth, requireRole('editor'), (req, res, next) => {
   });
 });
 
-// API endpoint to PUT -> update service
+// API endpoint to PUT -> update service (Explicit allow-listing)
 router.put('/update/:id', requireAuth, requireRole('editor'), (req, res, next) => {
-  const updateData = { ...req.body };
-  delete updateData.org;
+  const { name, description, status } = req.body;
+  const updateData = { name, description, status };
 
   services.findOneAndUpdate(
     withOrg(req, { _id: req.params.id }),
@@ -102,7 +105,6 @@ router.put('/update/:id', requireAuth, requireRole('editor'), (req, res, next) =
 // API endpoint to hard DELETE service by ID
 router.delete('/:id', requireAuth, requireRole('editor'), async (req, res, next) => {
   try {
-    // only delete service if no events are using that service
     const serviceEvents = await events.find(withOrg(req, { services: req.params.id }));
 
     if (serviceEvents.length !== 0) {

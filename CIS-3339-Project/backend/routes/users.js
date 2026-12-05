@@ -11,7 +11,6 @@ const withOrg = require('../utils/withOrg');
 // API endpoint to get all users for the current organization
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    // Fetch users for this org, excluding the password field for security
     const allUsers = await users.find(withOrg(req)).select('-password');
     res.json(allUsers);
   } catch (err) {
@@ -24,10 +23,10 @@ router.post('/login', async (req, res, next) => {
   const { username, password } = req.body;
 
   try {
-    const orgId = req.body.org || process.env.ORG_ID;
+    // Restricted strictly to the deployment environment's organization ID
+    const orgId = process.env.ORG_ID;
     const user = await users.findOne({ username: username, org: orgId });
     
-    // Use the exact same generic error message in standard B2 format to prevent username enumeration
     const genericAuthError = { error: 'Invalid username or password' };
 
     if (!user) {

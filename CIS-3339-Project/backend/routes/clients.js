@@ -3,6 +3,7 @@
 // Import functionalities
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 
 // Middleware for authorization and error handling
 const requireAuth = require('../auth/requireAuth');
@@ -37,7 +38,6 @@ router.get('/id/:id', requireAuth, (req, res, next) => {
 });
 
 // API endpoint to GET entries based on search query
-// Ex: '...?firstName=Bob&lastName=&searchBy=name'
 router.get('/search', requireAuth, (req, res, next) => {
   const dbQuery = withOrg(req, {}, 'orgs');
   let queryArray = [];
@@ -124,7 +124,7 @@ router.put("/update/:id", requireAuth, requireRole('editor'), (req, res, next) =
   );
 });
 
-// API endpoint to hard delete client by ID, can only be done if client is not signed up for events
+// API endpoint to hard delete client by ID
 router.delete("/:id", requireAuth, requireRole('editor'), (req, res, next) => {
   clients.findOne(withOrg(req, { _id: req.params.id }, 'orgs'), (error, data) => {
     if (error) {
@@ -132,11 +132,10 @@ router.delete("/:id", requireAuth, requireRole('editor'), (req, res, next) => {
     } else if (!data) {
       return next(new HttpError(404, "Client not found"));
     } else {
-      events.find({ attendees: req.params.id, org: req.user.orgId }, (error, eventData) => {
+      events.find(withOrg(req, { attendees: req.params.id }), (error, eventData) => {
         if (error) {
           return next(error);
         } else {
-          // only delete client if client is not signed up for any event
           if (eventData.length === 0)
             clients.findOneAndDelete(withOrg(req, { _id: req.params.id }, 'orgs'), (error, deleted) => {
               if (error) {
