@@ -27,8 +27,8 @@ router.post('/login', async (req, res, next) => {
     const orgId = req.body.org || process.env.ORG_ID;
     const user = await users.findOne({ username: username, org: orgId });
     
-    // Use the exact same generic error message to prevent username enumeration
-    const genericAuthError = { message: 'Invalid username or password' };
+    // Use the exact same generic error message in standard B2 format to prevent username enumeration
+    const genericAuthError = { error: 'Invalid username or password' };
 
     if (!user) {
       return res.status(400).json(genericAuthError);
@@ -42,7 +42,7 @@ router.post('/login', async (req, res, next) => {
     const payload = {
       name: user.username,
       role: user.role,
-      orgId: user.org // Crucial for tenant isolation and token validation!
+      orgId: user.org
     };
 
     const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '30d' });

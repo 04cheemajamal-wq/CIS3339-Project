@@ -62,7 +62,7 @@ app.listen(PORT, () => {
 
 // error handler
 app.use(function (err, req, res, next) {
-  // Log error internally for debugging, but never leak stack traces to the response
+  // Log error internally for debugging, but never leak details to the response
   console.error(err);
 
   let statusCode = err.statusCode || 500;
@@ -78,6 +78,9 @@ app.use(function (err, req, res, next) {
   } else if (err.code === 11000) {
     statusCode = 400;
     message = 'Duplicate field value entered';
+  } else if (statusCode === 500) {
+    // Hide raw database or internal exception details for unexpected errors
+    message = 'Internal Server Error';
   }
 
   res.status(statusCode).json({ error: message });

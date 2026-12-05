@@ -9,7 +9,7 @@ const withOrg = require('../utils/withOrg');
 const HttpError = require('../utils/HttpError');
 
 // importing data model schemas
-const { events, clients } = require("../models/models");
+const { events, clients, services } = require("../models/models");
 
 // API endpoint to get all events for org
 router.get("/", requireAuth, (req, res, next) => {
@@ -126,18 +126,46 @@ router.get("/service/:id", requireAuth, async (req, res, next) => {
 });
 
 // API endpoint to POST new event
-router.post("/", requireAuth, requireRole('editor'), (req, res, next) => {
-  const newEvent = { ...req.body };
-  delete newEvent.org;
-  newEvent.org = req.user.orgId;
+router.post("/", requireAuth, requireRole('editor'), async (req, res, next) => {
+  try {
+    const { name, services: serviceIds, date, address, description, attendees: attendeeIds } = req.body;
 
-  events.create(newEvent, (error, data) => {
-    if (error) {
-      return next(error);
-    } else {
-      res.status(200).send("New event created successfully");
+    // Verify services belong to user's org
+    if (serviceIds && serviceIds.length > 0) {
+      const validServices = await services.find({ _id: { $in: serviceIds }, org: req.user.orgId });
+      if (validServices.length !== serviceIds.length) {
+        return next(new HttpError(400, "One or more services do not belong to your organization"));
+      }
     }
-  });
+
+    // Verify attendees belong to user's org
+    if (attendeeIds && attendeeIds.length > 0) {
+      const validClients = await clients.find({ _id: { $in: attendeeIds }, orgs: req.user.orgId });
+      if (validClients.length !== attendeeIds.length) {
+        return next(new HttpError(400, "One or more attendees do not belong to your organization"));
+      }
+    }
+
+    const newEvent = {
+      org: req.user.orgId,
+      name,
+      services: serviceIds,
+      date,
+      address,
+      description,
+      attendees: attendeeIds || []
+    };
+
+    events.create(newEvent, (error, data) => {
+      if (error) {
+        return next(error);
+      } else {
+        res.status(200).send("New event created successfully");
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // API endpoint to PUT -> update event
