@@ -2,8 +2,6 @@
 const express = require("express");
 const router = express.Router();
 
-const org = process.env.ORG_ID;
-
 // Authentication, authorization, organization access, and error-handling utilities
 const requireAuth = require('../auth/requireAuth');
 const requireRole = require('../auth/requireRole');
@@ -16,20 +14,20 @@ const { events, clients } = require("../models/models");
 // API endpoint to get all events for org
 router.get("/", requireAuth, (req, res, next) => {
   events
-    .find({ org: org }, (error, data) => {
+    .find(withOrg(req))
+    .sort({ date: -1 })
+    .exec((error, data) => {
       if (error) {
         return next(error);
       } else {
         return res.json(data);
       }
-    })
-    // sort by date descending
-    .sort({ date: -1 });
+    });
 });
 
 // API endpoint to GET single event by ID
 router.get("/id/:id", requireAuth, (req, res, next) => {
-  events.findOne({ _id: req.params.id, org: org }, (error, data) => {
+  events.findOne(withOrg(req, { _id: req.params.id }), (error, data) => {
     if (error) {
       return next(error);
     } else if (!data) {
@@ -43,7 +41,7 @@ router.get("/id/:id", requireAuth, (req, res, next) => {
 // API endpoint to GET events based on search query
 // Ex: '...?name=Food&searchBy=name'
 router.get("/search/", requireAuth, (req, res, next) => {
-  const dbQuery = { org: org };
+  const dbQuery = withOrg(req);
   switch (req.query.searchBy) {
     case "name":
       dbQuery.name = { $regex: `${req.query.name}`, $options: "i" };
@@ -65,7 +63,7 @@ router.get("/search/", requireAuth, (req, res, next) => {
 
 // API endpoint to GET events for which a client is signed up
 router.get("/client/:id", requireAuth, (req, res, next) => {
-  events.find({ attendees: req.params.id, org: org }, (error, data) => {
+  events.find(withOrg(req, { attendees: req.params.id }), (error, data) => {
     if (error) {
       return next(error);
     } else {
@@ -80,10 +78,9 @@ router.get(
   requireAuth,
   async (req, res, next) => {
     try {
-      const eventsNotRegistered = await events.find({
-        attendees: { $nin: [req.params.id] },
-        org: org,
-      });
+      const eventsNotRegistered = await events.find(
+        withOrg(req, { attendees: { $nin: [req.params.id] } })
+      );
       res.json(eventsNotRegistered);
     } catch (error) {
       next(error);
@@ -93,7 +90,7 @@ router.get(
 
 // API endpoint to GET attendee details for an event
 router.get("/attendees/:id", requireAuth, (req, res, next) => {
-  events.findById(req.params.id, (error, event) => {
+  events.findOne(withOrg(req, { _id: req.params.id }), (error, event) => {
     if (error) {
       return next(error);
     } else {
@@ -103,11 +100,11 @@ router.get("/attendees/:id", requireAuth, (req, res, next) => {
         const attendeeIds = event.attendees.map((attendee) =>
           attendee.toString()
         );
-        clients.find({ _id: { $in: attendeeIds } }, (error, clients) => {
+        clients.find({ _id: { $in: attendeeIds }, orgs: req.user.orgId }, (error, clientList) => {
           if (error) {
             return next(error);
           } else {
-            res.json(clients);
+            res.json(clientList);
           }
         });
       }
@@ -119,7 +116,7 @@ router.get("/attendees/:id", requireAuth, (req, res, next) => {
 router.get("/service/:id", requireAuth, async (req, res, next) => {
   try {
     const eventsWithService = await events
-      .find({ services: { $in: [req.params.id] }, org: org })
+      .find(withOrg(req, { services: { $in: [req.params.id] } }))
       .select({ _id: 1, name: 1, date: 1, address: { line1: 1 } })
       .lean();
     res.json(eventsWithService);
@@ -130,8 +127,10 @@ router.get("/service/:id", requireAuth, async (req, res, next) => {
 
 // API endpoint to POST new event
 router.post("/", requireAuth, requireRole('editor'), (req, res, next) => {
-  const newEvent = req.body;
-  newEvent.org = org;
+  const newEvent = { ...req.body };
+  delete newEvent.org;
+  newEvent.org = req.user.orgId;
+
   events.create(newEvent, (error, data) => {
     if (error) {
       return next(error);
@@ -143,9 +142,13 @@ router.post("/", requireAuth, requireRole('editor'), (req, res, next) => {
 
 // API endpoint to PUT -> update event
 router.put("/update/:id", requireAuth, requireRole('editor'), (req, res, next) => {
+  const updateData = { ...req.body };
+  delete updateData.org;
+
   events.findOneAndUpdate(
-    { _id: req.params.id, org: org },
-    req.body,
+    withOrg(req, { _id: req.params.id }),
+    updateData,
+    { new: true },
     (error, data) => {
       if (error) {
         return next(error);
@@ -234,7 +237,7 @@ router.put("/deregister", requireAuth, requireRole('editor'), async (req, res, n
 
 // API endpoint to hard DELETE event by ID
 router.delete("/:id", requireAuth, requireRole('editor'), (req, res, next) => {
-  events.findOne({ _id: req.params.id, org: org }, (error, data) => {
+  events.findOne(withOrg(req, { _id: req.params.id }), (error, data) => {
     if (error) {
       return next(error);
     } else if (!data) {
@@ -243,11 +246,11 @@ router.delete("/:id", requireAuth, requireRole('editor'), (req, res, next) => {
       // only delete event if no clients are signed up
       if (data.attendees.length === 0) {
         events.findOneAndDelete(
-          { _id: req.params.id, org: org },
-          (error, data) => {
+          withOrg(req, { _id: req.params.id }),
+          (error, deleted) => {
             if (error) {
               return next(error);
-            } else if (!data) {
+            } else if (!deleted) {
               return next(new HttpError(404, "Event not found"));
             } else {
               res.status(200).send("Event deleted successfully");
@@ -262,18 +265,19 @@ router.delete("/:id", requireAuth, requireRole('editor'), (req, res, next) => {
 });
 
 // GET event attendance for the past two months for dashboard
-router.get("/attendance", (req, res, next) => {
+router.get("/attendance", requireAuth, (req, res, next) => {
   const twoMonthsAgo = new Date();
   twoMonthsAgo.setMonth(twoMonthsAgo.getMonth() - 2);
   events
-    .find({ org: org, date: { $gte: twoMonthsAgo } }, (error, data) => {
+    .find(withOrg(req, { date: { $gte: twoMonthsAgo } }))
+    .sort({ date: 1 })
+    .exec((error, data) => {
       if (error) {
         return next(error);
       } else {
         res.json(data);
       }
-    })
-    .sort({ date: 1 });
+    });
 });
 
 module.exports = router;

@@ -7,18 +7,16 @@ const router = express.Router();
 // Middleware for authorization and error handling
 const requireAuth = require('../auth/requireAuth');
 const requireRole = require('../auth/requireRole');
+const withOrg = require('../utils/withOrg');
 const HttpError = require('../utils/HttpError');
 
 // importing data model schemas
 const { clients, events } = require('../models/models');
 
-// reading the org id from the environment variable
-const org = process.env.ORG_ID;
-
 // API Endpoint to Get all clients
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const cli = await clients.find({ orgs: org });
+    const cli = await clients.find(withOrg(req, {}, 'orgs'));
     res.json(cli);
   } catch (err) {
     next(err);
@@ -27,7 +25,7 @@ router.get('/', requireAuth, async (req, res, next) => {
 
 // API endpoint to GET single client by ID
 router.get('/id/:id', requireAuth, (req, res, next) => {
-  clients.findOne({ _id: req.params.id, orgs: org }, (error, data) => {
+  clients.findOne(withOrg(req, { _id: req.params.id }, 'orgs'), (error, data) => {
     if (error) {
       return next(error);
     } else if (!data) {
@@ -41,7 +39,7 @@ router.get('/id/:id', requireAuth, (req, res, next) => {
 // API endpoint to GET entries based on search query
 // Ex: '...?firstName=Bob&lastName=&searchBy=name'
 router.get('/search', requireAuth, (req, res, next) => {
-  const dbQuery = { orgs: org };
+  const dbQuery = withOrg(req, {}, 'orgs');
   let queryArray = [];
   let regexOptions = 'i';
 
@@ -92,8 +90,10 @@ router.get('/search', requireAuth, (req, res, next) => {
 
 // POST create new client
 router.post('/', requireAuth, requireRole('editor'), (req, res, next) => {
-  const newClient = req.body;
-  newClient.orgs = [org];
+  const newClient = { ...req.body };
+  delete newClient.orgs; // Prevent unauthenticated org injection
+  newClient.orgs = [req.user.orgId];
+
   clients.create(newClient, (error, data) => {
     if (error) {
       return next(error);
@@ -105,9 +105,13 @@ router.post('/', requireAuth, requireRole('editor'), (req, res, next) => {
 
 // API endpoint to PUT update client
 router.put("/update/:id", requireAuth, requireRole('editor'), (req, res, next) => {
+  const updateData = { ...req.body };
+  delete updateData.orgs; // Prevent unauthenticated org updates
+
   clients.findOneAndUpdate(
-    { _id: req.params.id, orgs: org },
-    req.body,
+    withOrg(req, { _id: req.params.id }, 'orgs'),
+    updateData,
+    { new: true },
     (error, data) => {
       if (error) {
         return next(error);
@@ -122,22 +126,22 @@ router.put("/update/:id", requireAuth, requireRole('editor'), (req, res, next) =
 
 // API endpoint to hard delete client by ID, can only be done if client is not signed up for events
 router.delete("/:id", requireAuth, requireRole('editor'), (req, res, next) => {
-  clients.findOne({ _id: req.params.id, orgs: org }, (error, data) => {
+  clients.findOne(withOrg(req, { _id: req.params.id }, 'orgs'), (error, data) => {
     if (error) {
       return next(error);
     } else if (!data) {
       return next(new HttpError(404, "Client not found"));
     } else {
-      events.find({ attendees: req.params.id, org: org }, (error, data) => {
+      events.find({ attendees: req.params.id, org: req.user.orgId }, (error, eventData) => {
         if (error) {
           return next(error);
         } else {
           // only delete client if client is not signed up for any event
-          if (data.length === 0)
-            clients.findOneAndDelete({ _id: req.params.id, orgs: org }, (error, data) => {
+          if (eventData.length === 0)
+            clients.findOneAndDelete(withOrg(req, { _id: req.params.id }, 'orgs'), (error, deleted) => {
               if (error) {
                 return next(error);
-              } else if (!data) {
+              } else if (!deleted) {
                 return next(new HttpError(404, 'Client not found'));
               } else {
                 res.status(200).send("Client deleted successfully");
@@ -152,12 +156,12 @@ router.delete("/:id", requireAuth, requireRole('editor'), (req, res, next) => {
 });
 
 // GET clients by zip code for dashboard
-router.get('/byzip', (req, res, next) => {
+router.get('/byzip', requireAuth, (req, res, next) => {
   clients.aggregate(
     [
       {
         $match: {
-          orgs: org,
+          orgs: req.user.orgId,
           "address.zip": { $exists: true, $ne: "" }
         }
       },

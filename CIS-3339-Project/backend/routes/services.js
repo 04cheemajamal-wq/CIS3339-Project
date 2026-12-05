@@ -8,27 +8,26 @@ const { services, events } = require('../models/models');
 // Middleware for authorization and error handling
 const requireAuth = require('../auth/requireAuth');
 const requireRole = require('../auth/requireRole');
+const withOrg = require('../utils/withOrg');
 const HttpError = require('../utils/HttpError');
-
-// org id from environment
-const org = process.env.ORG_ID;
 
 // API endpoint to get all services for org
 router.get('/', requireAuth, (req, res, next) => {
   services
-    .find({ org: org }, (error, data) => {
+    .find(withOrg(req))
+    .sort({ updatedAt: -1 })
+    .exec((error, data) => {
       if (error) {
         return next(error);
       } else {
         res.json(data);
       }
-    })
-    .sort({ updatedAt: -1 });
+    });
 });
 
 // API endpoint to GET single service by ID
 router.get('/id/:id', requireAuth, (req, res, next) => {
-  services.findOne({ _id: req.params.id, org: org }, (error, data) => {
+  services.findOne(withOrg(req, { _id: req.params.id }), (error, data) => {
     if (error) {
       return next(error);
     } else if (!data) {
@@ -41,7 +40,7 @@ router.get('/id/:id', requireAuth, (req, res, next) => {
 
 // API endpoint to GET entries based on search query
 router.get('/search', requireAuth, (req, res, next) => {
-  const dbQuery = { org: org };
+  const dbQuery = withOrg(req);
   switch (req.query.searchBy) {
     case 'name':
       dbQuery.name = { $regex: `${req.query.name}`, $options: "i" };
@@ -66,8 +65,10 @@ router.get('/search', requireAuth, (req, res, next) => {
 
 // API endpoint to POST new service
 router.post('/', requireAuth, requireRole('editor'), (req, res, next) => {
-  const newService = req.body;
-  newService.org = org;
+  const newService = { ...req.body };
+  delete newService.org;
+  newService.org = req.user.orgId;
+
   services.create(newService, (error, data) => {
     if (error) {
       return next(error);
@@ -79,9 +80,13 @@ router.post('/', requireAuth, requireRole('editor'), (req, res, next) => {
 
 // API endpoint to PUT -> update service
 router.put('/update/:id', requireAuth, requireRole('editor'), (req, res, next) => {
+  const updateData = { ...req.body };
+  delete updateData.org;
+
   services.findOneAndUpdate(
-    { _id: req.params.id, org: org },
-    req.body,
+    withOrg(req, { _id: req.params.id }),
+    updateData,
+    { new: true },
     (error, data) => {
       if (error) {
         return next(error);
@@ -98,13 +103,13 @@ router.put('/update/:id', requireAuth, requireRole('editor'), (req, res, next) =
 router.delete('/:id', requireAuth, requireRole('editor'), async (req, res, next) => {
   try {
     // only delete service if no events are using that service
-    const serviceEvents = await events.find({ services: req.params.id, org: org });
+    const serviceEvents = await events.find(withOrg(req, { services: req.params.id }));
 
     if (serviceEvents.length !== 0) {
       return next(new HttpError(400, 'Service can not be deleted since it is being used by events.'));
     }
 
-    const deletedService = await services.findOneAndDelete({ _id: req.params.id, org: org });
+    const deletedService = await services.findOneAndDelete(withOrg(req, { _id: req.params.id }));
     if (!deletedService) {
       return next(new HttpError(404, 'Service not found'));
     }
