@@ -191,7 +191,7 @@ router.put("/update/:id", requireAuth, requireRole('editor'), async (req, res, n
     events.findOneAndUpdate(
       withOrg(req, { _id: req.params.id }),
       updateData,
-      { new: true },
+      { new: true, runValidators: true },
       (error, data) => {
         if (error) {
           return next(error);
@@ -215,7 +215,7 @@ router.put("/register", requireAuth, requireRole('editor'), async (req, res, nex
     );
 
     if (!event) {
-      return res.status(404).json({ message: "Event not found" });
+      return next(new HttpError(404, "Event not found"));
     }
 
     const client = await clients.findOne(
@@ -223,7 +223,7 @@ router.put("/register", requireAuth, requireRole('editor'), async (req, res, nex
     );
 
     if (!client) {
-      return res.status(404).json({ message: "Client not found" });
+      return next(new HttpError(404, "Client not found"));
     }
 
     if (event.attendees.some(id => id.toString() === req.query.client)) {
@@ -233,7 +233,7 @@ router.put("/register", requireAuth, requireRole('editor'), async (req, res, nex
     const updatedEvent = await events.findOneAndUpdate(
       withOrg(req, { _id: req.query.event }),
       { $addToSet: { attendees: req.query.client } },
-      { new: true }
+      { new: true, runValidators: true }
     );
 
     return res.status(200).json(updatedEvent);
@@ -251,7 +251,7 @@ router.put("/deregister", requireAuth, requireRole('editor'), async (req, res, n
     );
 
     if (!event) {
-      return res.status(404).json({ message: "Event not found" });
+      return next(new HttpError(404, "Event not found"));
     }
 
     const client = await clients.findOne(
@@ -259,7 +259,7 @@ router.put("/deregister", requireAuth, requireRole('editor'), async (req, res, n
     );
 
     if (!client) {
-      return res.status(404).json({ message: "Client not found" });
+      return next(new HttpError(404, "Client not found"));
     }
 
     if (!event.attendees.some(id => id.toString() === req.query.client)) {
@@ -269,7 +269,7 @@ router.put("/deregister", requireAuth, requireRole('editor'), async (req, res, n
     const updatedEvent = await events.findOneAndUpdate(
       withOrg(req, { _id: req.query.event }),
       { $pull: { attendees: req.query.client } },
-      { new: true }
+      { new: true, runValidators: true }
     );
 
     return res.status(200).json(updatedEvent);
