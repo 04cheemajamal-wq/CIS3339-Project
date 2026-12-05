@@ -105,8 +105,8 @@ router.post('/', requireAuth, requireRole('editor'), (req, res, next) => {
 
 // API endpoint to PUT update client
 router.put("/update/:id", requireAuth, requireRole('editor'), (req, res, next) => {
-  const updateData = { ...req.body };
-  delete updateData.orgs; // Prevent unauthenticated org updates
+  const { firstName, middleName, lastName, email, phoneNumber, address } = req.body;
+  const updateData = { firstName, middleName, lastName, email, phoneNumber, address };
 
   clients.findOneAndUpdate(
     withOrg(req, { _id: req.params.id }, 'orgs'),
@@ -161,7 +161,7 @@ router.get('/byzip', requireAuth, (req, res, next) => {
     [
       {
         $match: {
-          orgs: req.user.orgId,
+          orgs: new mongoose.Types.ObjectId(req.user.orgId),
           "address.zip": { $exists: true, $ne: "" }
         }
       },
