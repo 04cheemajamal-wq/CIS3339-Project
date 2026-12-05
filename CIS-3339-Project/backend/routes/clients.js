@@ -159,10 +159,9 @@ router.get('/byzip', requireAuth, (req, res, next) => {
   clients.aggregate(
     [
       {
-        $match: {
-          orgs: new mongoose.Types.ObjectId(req.user.orgId),
+        $match: withOrg(req, {
           "address.zip": { $exists: true, $ne: "" }
-        }
+        }, 'orgs')
       },
       {
         $group: {
