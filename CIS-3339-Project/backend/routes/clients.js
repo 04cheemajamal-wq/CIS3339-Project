@@ -111,7 +111,7 @@ router.put("/update/:id", requireAuth, requireRole('editor'), (req, res, next) =
   clients.findOneAndUpdate(
     withOrg(req, { _id: req.params.id }, 'orgs'),
     updateData,
-    { new: true },
+    { new: true, runValidators: true },
     (error, data) => {
       if (error) {
         return next(error);
