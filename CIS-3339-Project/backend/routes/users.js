@@ -5,14 +5,14 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
 const { users } = require('../models/models');
-
-const org = process.env.ORG_ID;
+const requireAuth = require('../auth/requireAuth');
+const withOrg = require('../utils/withOrg');
 
 // API endpoint to get all users for the current organization
-router.get('/', async (req, res, next) => {
+router.get('/', requireAuth, async (req, res, next) => {
   try {
     // Fetch users for this org, excluding the password field for security
-    const allUsers = await users.find({ org: org }).select('-password');
+    const allUsers = await users.find(withOrg(req)).select('-password');
     res.json(allUsers);
   } catch (err) {
     next(err);
@@ -24,7 +24,8 @@ router.post('/login', async (req, res, next) => {
   const { username, password } = req.body;
 
   try {
-    const user = await users.findOne({ username: username, org: org });
+    const orgId = req.body.org || process.env.ORG_ID;
+    const user = await users.findOne({ username: username, org: orgId });
     
     // Use the exact same generic error message to prevent username enumeration
     const genericAuthError = { message: 'Invalid username or password' };
